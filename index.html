@@ -1120,7 +1120,6 @@ margin: 0;
 #edErr{color:transparent}
 .symbar{display:none;gap:6px;overflow-x:auto;padding:7px 10px;border-top:1px solid var(--line);background:#0b1322}
 </style>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style id="gtHide">
 .goog-te-banner-frame,iframe.skiptranslate,.VIpgJd-ZVi9od-ORHb-OEVmcd,.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,#goog-gt-tt,.goog-te-balloon-frame{display:none!important}
 body{top:0!important}
@@ -1183,7 +1182,6 @@ font{background:none!important;box-shadow:none!important}
 <div class="nav-label">ACCOUNT</div>
 <nav class="nav">
 <button data-page="plans"><span class="ico">♢</span>Plans & Pricing</button>
-<button data-page="reviews"><span class="ico">💬</span>Reviews &amp; Feedback</button>
 <button data-page="settings"><span class="ico">⚙</span>Settings</button>
 </nav>
 </div>
@@ -1798,8 +1796,10 @@ Clear Local Workspace
 <iframe id="svFrame" sandbox="allow-scripts allow-forms allow-modals" title="Shared preview"></iframe>
 <pre id="svCode"></pre>
 </div>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>
-const starterHTML = `<!DOCTYPE html>  
+const starterHTML = "";
+const oldStarterHTML = `<!DOCTYPE html>  
 <html lang="en">  
 <head>  
 <meta charset="UTF-8">  
@@ -2360,6 +2360,8 @@ $("edMark").style.transform = tr;
 $("edErr").style.transform = tr;
 $("edNums").style.transform = "translateY(" + -ta.scrollTop + "px)";
 }
+const BIG_CODE = 12000;
+let bigTimer = 0;
 function edLayers() {
 const ta = $("codeEditor");
 const code = edRawValue(ta);
@@ -2368,7 +2370,9 @@ const lang = detectLang(code);
 updatePyUI();
 $("langBadge").textContent = LANG_INFO[lang];
 $("refreshPreview").textContent = lang === "py" ? "▶ Run" : "↻ Refresh";
-$("edHl").innerHTML = highlight(code, lang) + "\n";
+const big = code.length > 120000; /* colours stay except for huge files */
+$("edBox").classList.toggle("big", big);
+$("edHl").innerHTML = big ? "" : highlight(code, lang) + "\n";
 $("edMark").innerHTML = findQ ? markHtml(code, findQ, findCur) + "\n" : "";
 const n = code.split("\n").length;
 let nums = "";
@@ -2587,9 +2591,19 @@ edTa.addEventListener("input", () => {
 getProject().code = edTa.value;
 dirty = true;
 document.getElementById("saveState").textContent = "● Unsaved changes";
+const big = edTa.value.length > BIG_CODE;
+clearTimeout(bigTimer);
+if (big) { /* plain text while typing, colours return after a pause */
+document.getElementById("edBox").classList.add("big");
+document.getElementById("edHl").textContent = "";
+}
+const work = () => {
 if (findQ) doFind(0);
 else edLayers();
 if (document.getElementById("liveToggle").checked) schedulePreview();
+};
+if (big) bigTimer = setTimeout(work, 700);
+else work();
 });
 edTa.addEventListener("scroll", syncScroll);
 edTa.addEventListener("keydown", (e) => {
@@ -3061,14 +3075,6 @@ saveState(false);
 updateUI();
 toast("Version deleted.");
 });
-const apkBtn = document.createElement("a");
-apkBtn.className = "btn small primary";
-apkBtn.textContent = "⬇ Download APK";
-apkBtn.href =
-"https://github.com/infinitycodestudio-official/infinitycodestudio-official.github.io/releases/download/1.0.1/app-release-signed.apk";
-apkBtn.style.cssText = "text-decoration: none; color: #fff";
-document.querySelector(".top-actions").prepend(apkBtn);
-if (matchMedia("(display-mode: standalone)").matches) apkBtn.remove();
 /* ---------- Sign in with Google ---------- */
 const GOOGLE_CLIENT_ID = "214349112841-c3ibvjcvcadc5845vtud3dpve3ekgfht.apps.googleusercontent.com";
 const AI_URL = "https://script.google.com/macros/s/AKfycbx4zIVbfet6_OGmtYwrC9mJRhrr_Ll-0uVBXoCLC21AWYO-Y1m-r5vxJ0rvRwRZT-rb/exec"; /* Google Apps Script backend (AI is free, no coin limit) */
@@ -3104,11 +3110,13 @@ throw new Error("bad token");
 user = {
 email: c.email.toLowerCase(),
 name: c.name || c.email,
-picture: c.picture || "",
+picture: c.picture || resp.picture || "",
 };
 localStorage.setItem("infinity_session", JSON.stringify(user));
 sessionStorage.setItem("infinity_idtoken", resp.credential);
+localStorage.removeItem("infinity_coin_session");
 startApp();
+setTimeout(syncCoins, 0);
 } catch (e) {
 loginMsg("Sign-in failed. Please try again.");
 }
@@ -3137,20 +3145,23 @@ text: "continue_with",
 width: 280,
 });
 }
+function paintAvatar(el) {
+el.style.backgroundImage = "";
+el.textContent = (user.name || "I").trim()[0].toUpperCase();
+if (!user.picture) return;
+const img = new Image();
+img.referrerPolicy = "no-referrer";
+img.alt = "";
+img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover";
+img.onload = () => { el.textContent = ""; el.appendChild(img); };
+img.src = user.picture;
+}
 function renderAvatar() {
-const a = document.getElementById("avatar");
-if (user.picture) {
-a.style.backgroundImage = "url(" + user.picture + ")";
-a.textContent = "";
-} else a.textContent = (user.name || "I").trim()[0].toUpperCase();
+paintAvatar(document.getElementById("avatar"));
 }
 function renderAccount() {
 if (!user) return;
-const av = document.getElementById("accAvatar");
-if (user.picture) {
-av.style.backgroundImage = "url(" + user.picture + ")";
-av.textContent = "";
-} else av.textContent = (user.name || "I").trim()[0].toUpperCase();
+paintAvatar(document.getElementById("accAvatar"));
 document.getElementById("accName").textContent = user.name;
 document.getElementById("accEmail").textContent = user.email;
 }
@@ -3190,7 +3201,8 @@ return;
 localStorage.removeItem("infinity_session");
 sessionStorage.removeItem("infinity_idtoken");
 try {
-google.accounts.id.disableAutoSelect();
+if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+localStorage.removeItem("infinity_coin_session");
 } catch (e) {}
 location.replace(location.pathname);
 };
@@ -3453,6 +3465,7 @@ typeof d.error === "string" ? d.error : JSON.stringify(d.error).slice(0, 160),
 return null;
 }
 async function postAI(body) {
+if (!idToken()) throw new Error(user && user.email === "guest" ? "Sign in with Google to use the AI Assistant." : "Please sign out and sign in again.");
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 180000);
 try {
@@ -3876,7 +3889,6 @@ const GS = [
 { l: "Find in code", k: "find search code text replace", t: "Action", f: () => { go("editor"); setTimeout(() => $("codeFind").focus(), 50); } },
 { l: "Toggle line numbers", k: "line numbers gutter count", t: "Action", f: () => { go("editor"); $("lineToggle").click(); } },
 { l: "Connect GitHub", k: "github token connect publish", t: "Action", f: () => go("publish") },
-{ l: "Download APK", k: "apk android app download install", t: "Action", f: () => window.open("https://github.com/infinitycodestudio-official/infinitycodestudio-official.github.io/releases/download/1.0.1/app-release-signed.apk") },
 ];
 let gsSel = 0,
 gsList = [];
@@ -3927,14 +3939,8 @@ if (!e.target.closest(".gsearch")) $("gResults").classList.remove("show");
 openShared();
 renderNet();
 user = readSession();
-if (user) startApp();
-else initGoogle();
-</script>
-
-<script>
-if ("serviceWorker" in navigator) {
-navigator.serviceWorker.register("sw.js").catch(() => {});
-}
+if (user && user.email !== "guest" && localStorage.getItem("infinity_coin_session")) { startApp(); window.addEventListener("load", () => syncCoins()); }
+else { user = null; localStorage.removeItem("infinity_session"); initGoogle(); }
 </script>
 
 <script>
@@ -3942,14 +3948,36 @@ navigator.serviceWorker.register("sw.js").catch(() => {});
 const ADMIN_EMAIL = ["officialinfinityofinfinity@gmail.com", "infinitycodestudio.official@gmail.com"], COIN_COST = 100, AD_REWARD = 25, AD_SECONDS = 15;
 function curEmail() { const x = readSession(); return x && x.email ? String(x.email).toLowerCase() : null; }
 function isAdmin() { const e = curEmail(); return !!e && ADMIN_EMAIL.map((a) => String(a).toLowerCase().trim()).includes(e); }
+const COIN_URL = "https://script.google.com/macros/s/AKfycbwAE0X6XQe2PrfcMQKEoxPWMHeFb8C5_ScG1MGae3Xr9iCOV2zKqEZu12fNTcb2JDdY/exec";
 function getCoins() {
 const e = curEmail(); if (!e || isAdmin()) return 0;
-try {
-if (localStorage.getItem("infinity_bonus_" + e) !== "1") { localStorage.setItem("infinity_bonus_" + e, "1"); localStorage.setItem("infinity_coins_" + e, "100"); toast("🎁 Welcome bonus: 100 Coins!"); }
 return Number(localStorage.getItem("infinity_coins_" + e) || 0);
-} catch (x) { return 0; }
 }
-function setCoins(n) { const e = curEmail(); if (!e || isAdmin()) return; try { localStorage.setItem("infinity_coins_" + e, String(Math.max(0, n))); } catch (x) {} refreshCoins(); }
+function cacheCoins(n) { const e = curEmail(); if (!e) return; localStorage.setItem("infinity_coins_" + e, String(n)); refreshCoins(); }
+async function coinApi(body) {
+const e = curEmail(); if (!e) return;
+if (body.action !== "login") body.session = localStorage.getItem("infinity_coin_session") || "";
+try {
+const res = await fetch(COIN_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify(body) });
+const d = await res.json();
+if (d.session) localStorage.setItem("infinity_coin_session", d.session);
+if (typeof d.coins === "number") cacheCoins(d.coins);
+if (d.error === "LOGIN_REQUIRED") toast("Please sign out and sign in again to sync Coins.");
+else if (d.error === "LIMIT") toast("Reward limit reached. Try again later.");
+else if (d.error) toast("Coins could not be updated.");
+} catch (x) { toast("No connection: Coins not synced."); }
+}
+function syncCoins() {
+if (localStorage.getItem("infinity_coin_session")) return coinApi({ action: "get" });
+if (idToken()) return coinApi({ action: "login", idToken: idToken() });
+}
+function setCoins(n) {
+if (!curEmail() || isAdmin()) return;
+const diff = n - getCoins(); if (!diff) return;
+cacheCoins(Math.max(0, n));
+coinApi(diff < 0 ? { action: "spend", amount: -diff } : { action: "reward" });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && user) syncCoins(); });
 function refreshCoins() {
 const p = document.getElementById("coinPill"), b = document.getElementById("coinBal"); if (!p) return;
 const adm = isAdmin();
@@ -4022,7 +4050,7 @@ const t = e.target.closest("[data-tut]"); if (t) window.open(TUTORIALS[t.dataset
 });
 
 /* ===== Part 8: Share App ===== */
-const SHARE_LINKS = [["🌐 Website Link", "https://infinitycodestudio-official.github.io/"], ["🤖 Android APK Link", "https://github.com/infinitycodestudio-official/infinitycodestudio-official.github.io/releases/download/1.0.1/app-release-signed.apk"]];
+const SHARE_LINKS = [["🌐 Website Link", "https://infinitycodestudio-official.github.io/"]];
 const shareList = document.getElementById("shareList");
 SHARE_LINKS.forEach(([label, url]) => {
 const d = document.createElement("div"); d.className = "sharerow";
@@ -4043,6 +4071,7 @@ let rvStars = 5, rvData = [];
 function rvLocalLoad() { try { return JSON.parse(localStorage.getItem("infinity_reviews_local") || "[]"); } catch (e) { return []; } }
 function rvView(db, me) { return db.map((r) => ({ id: r.id, name: r.name, stars: r.stars, text: r.text, time: r.time, likes: (r.likes || []).length, liked: (r.likes || []).includes(me), replies: r.replies || [] })); }
 async function rvApi(action, extra) {
+if (action && action !== "list" && REVIEWS_URL && !idToken()) { toast(user && user.email === "guest" ? "Sign in with Google to post reviews." : "Please sign out and sign in again."); throw new Error("GUEST"); }
 const x = readSession() || {}, me = curEmail() || "", name = x.name || (me ? me.split("@")[0] : "User");
 const body = Object.assign({ action, email: me, name }, extra || {}, { idToken: idToken() });
 if (REVIEWS_URL) {
@@ -4114,6 +4143,7 @@ return "html";
 }
 function acHide() { document.getElementById("acBox").classList.remove("show"); }
 function acUpdate() {
+if (edTa.value.length > BIG_CODE) return;
 const ta = document.getElementById("codeEditor"), box = document.getElementById("acBox"), pos = ta.selectionStart;
 if (pos !== ta.selectionEnd) return acHide();
 const code = ta.value, lang = acLang(code, pos), before = code.slice(0, pos);
@@ -5032,11 +5062,11 @@ const css=document.createElement('style');css.textContent=`
 #privacyModal ul{margin:4px 0 0;padding-left:18px}
 #privacyModal .pf{padding:12px 18px;border-top:1px solid var(--line,#2a3a5e);text-align:right}`;document.head.appendChild(css);
 const m=document.createElement('div');m.id='privacyModal';
-m.innerHTML=`<div class="pbox" role="dialog" aria-modal="true"><div class="ph"><b>🔒 Privacy Policy</b><small>INFINITY CODE STUDIO · Last updated: December 15, 2026</small></div><div class="pb">
+m.innerHTML=`<div class="pbox" role="dialog" aria-modal="true"><div class="ph"><b>🔒 Privacy Policy</b><small>INFINITY CODE STUDIO · Last updated: December 27, 2026</small></div><div class="pb">
 <p>INFINITY CODE STUDIO ("we", "the app") is a coding workspace to write, preview and publish websites and run small programs. This is a short offline summary; the full policy is at the Privacy Policy link on the login screen and in Settings.</p>
-<h4>1. Information the app uses</h4><ul><li><b>Google Sign-In:</b> your name, email address and profile photo, to sign you in and show your account.</li><li><b>Your projects:</b> code, saved versions, settings, language and Coins are stored only on your device (local storage). We do not receive a copy.</li><li><b>AI Assistant:</b> the messages you send (and your code, only if you choose \"Include my code\") are sent to our backend and an AI service provider to produce a reply.</li><li><b>Reviews:</b> your name, email, rating and review text are stored on our backend. Name, stars and text are public; your email is not shown.</li><li><b>Publishing:</b> your site files go straight from your device to GitHub using your own token, which stays on your device.</li><li><b>Ads:</b> the app includes Google AdSense code; Google may use cookies or device identifiers for ads.</li></ul>
-<h4>2. How we use it</h4><p>To sign you in, run the editor and preview, generate AI replies, publish your sites, show reviews and ads, and keep your Coin balance. We do not sell your personal information.</p>
-<h4>3. Third-party services</h4><p>Google (sign-in, Apps Script backend, Translate, AdSense), GitHub (publishing), an AI service provider, and public CDNs for libraries such as Python (Pyodide). Each has its own privacy policy.</p>
+<h4>1. Information the app uses</h4><ul><li><b>Google Sign-In (optional):</b> your name, email address and profile photo, to sign you in and show your account.</li><li><b>Your projects:</b> code, saved versions, settings, language and Coins are stored only on your device (local storage). We do not receive a copy.</li><li><b>AI Assistant:</b> the messages you send (and your code, only if you choose \"Include my code\") are sent to our backend and an AI service provider to produce a reply.</li><li><b>Reviews:</b> your name, email, rating and review text are stored on our backend. Name, stars and text are public; your email is not shown.</li><li><b>Publishing:</b> your site files go straight from your device to GitHub using your own token, which stays on your device.</li><li><b>Ads:</b> the website shows ads using Google AdSense; Google may use device identifiers to serve and measure ads.</li></ul>
+<h4>2. How we use it</h4><p>To sign you in, run the editor and preview, generate AI replies, publish your sites, show ads, and keep your Coin balance. We do not sell your personal information.</p>
+<h4>3. Third-party services</h4><p>Google (sign-in, Apps Script backend, Translate), GitHub (publishing), an AI service provider, and public CDNs for libraries such as Python (Pyodide). Each has its own privacy policy.</p>
 <h4>4. Permissions</h4><p>The app needs internet access. It does not use your location, contacts, SMS, call logs, camera or microphone.</p>
 <h4>5. Storage and security</h4><p>Your projects stay on your device until you delete them. Clearing browser data or using \"Clear Local Workspace\" in Settings permanently deletes them. Please do not put passwords or secret keys in your code, reviews or published sites.</p>
 <h4>6. Delete your data</h4><ul><li>Settings &rarr; Sign out, and Settings &rarr; Clear Local Workspace.</li><li>To delete data on our backend (reviews, name, email, AI messages), email infinitycodestudio.official@gmail.com with the subject \"Delete my data\" from your sign-in email. We delete it within 30 days.</li></ul>
@@ -5647,9 +5677,9 @@ async function download(){
       if(stop||fail||finish)break;
       const r=await ask(i*1000/FPS);
       spoke=spoke||r.spoke;
-      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(r.svg);
+      if(!frames||r.svg!==prev){img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(r.svg);
       await img.decode();
-      ctx.drawImage(img,0,0,W,H);
+      ctx.drawImage(img,0,0,W,H);}
       img.removeAttribute('src');r.svg.length&&i%15===0&&await new Promise(z=>setTimeout(z,20)); /* free memory */
       const f=new VideoFrame(cv,{timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS)});
       enc.encode(f,{keyFrame:i%(FPS*2)===0});f.close();frames++;
@@ -5868,6 +5898,53 @@ const filter=()=>{const v=norm(q.value.trim());[...list.children].forEach((b,i)=
 q.oninput=filter;
 new MutationObserver(()=>{const open=list.style.display!=='none';q.style.display=open?'block':'none';if(!open)q.value=''}).observe(list,{attributes:true,attributeFilter:['style']});
 })();
+</script>
+<script>
+/* ===== AdMob banner (TEST ID: replace BANNER_ID and set TESTING=false before release) ===== */
+(function () {
+const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+if (!A) return;
+const BANNER_ID = "ca-app-pub-3940256099942544/9214589741", TESTING = true;
+let ready = false, shown = false, busy = false;
+const pad = (h) => { document.body.style.paddingBottom = h ? h + "px" : ""; };
+A.addListener("bannerAdLoaded", () => { window.realAdLoaded = shown; });
+A.addListener("bannerAdFailedToLoad", () => { window.realAdLoaded = false; });
+A.addListener("bannerAdSizeChanged", (i) => pad(shown ? i.height : 0));
+async function sync() {
+if (!ready || busy) return;
+const editor = document.getElementById("editor");
+const want = !document.body.classList.contains("locked") && !(editor && editor.classList.contains("active")) && !(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+if (want === shown) return;
+busy = true;
+try {
+if (want) { shown = true; await A.showBanner({ adId: BANNER_ID, adSize: "ADAPTIVE_BANNER", position: "BOTTOM_CENTER", margin: 0, isTesting: TESTING }); }
+else { shown = false; window.realAdLoaded = false; pad(0); await A.removeBanner(); }
+} catch (e) { console.warn("AdMob", e); }
+busy = false;
+}
+A.initialize().then(() => { ready = true; setInterval(sync, 800); }).catch((e) => console.warn("AdMob", e));
+})();
+</script>
+<style>.ed-box.big textarea{color:#e6edf7}
+#houseAd{display:none;position:fixed;left:0;right:0;bottom:0;height:52px;z-index:40;border:0;width:100%;background:linear-gradient(90deg,#337dff,#a06dff);color:#fff;font-weight:700;font-size:14px}</style>
+<button type="button" id="houseAd">🚀 INFINITY CODE STUDIO · Publish your website →</button>
+<script>
+window.addEventListener("load", () => {
+let changed = false;
+state.projects.forEach((p) => { if (p.code === oldStarterHTML) { p.code = ""; changed = true; } });
+if (changed) { saveState(false); setEditorFromState(); updatePreview(); }
+const h = document.getElementById("houseAd");
+h.onclick = () => go("publish");
+setInterval(() => {
+const a = document.activeElement, ed = document.getElementById("editor");
+const show = !window.realAdLoaded && !document.body.classList.contains("locked") && !ed.classList.contains("active") && !(a && /^(INPUT|TEXTAREA)$/.test(a.tagName));
+h.style.display = show ? "block" : "none";
+if (!window.realAdLoaded) document.body.style.paddingBottom = show ? "52px" : "";
+}, 800);
+});
+</script>
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
